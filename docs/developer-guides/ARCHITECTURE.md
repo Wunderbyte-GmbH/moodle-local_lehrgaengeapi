@@ -191,7 +191,8 @@ passes the separator; keep it that way if you touch `api_client::build_url()`.
 | Which statuses enrol, unenrol or complete | `participant_status_handler_resolver::resolve()` — see [Status handlers](STATUS_HANDLERS_API.md) |
 | A new outcome (e.g. suspend instead of unenrol) | Add a handler plus a factory method on `participant_status_action`, then handle it in `participant_course_assigner::subscribe_participant()` |
 | The shortname convention | `lehrgaenge_sync_service::set_course_identifications()` and `course_creator::resolve_target_shortname()` — both must agree |
-| Course-type normalisation | The `$coursematching` array in `lehrgaenge_sync_service` |
+| Course-type normalisation | `course\course_type_resolver::MAPPING` — shared by the import and the Ausbildungen linking |
+| Finding a `_alt` completion course | `course\alt_course_finder::find()` — year-less `<code>-<type>_alt` first, then legacy `<code>-<type>-YY_alt` |
 | Which fields a new course inherits | `course_creator::build_course_data_from_template()` |
 | How users are matched or created | `users_creator::create()` |
 | Group naming | `participant_course_assigner::resolve_group_name_from_participant()` |

@@ -27,6 +27,7 @@ namespace local_lehrgaengeapi;
 use local_lehrgaengeapi\api\endpoints\lehrgaenge_endpoint_interface;
 use local_lehrgaengeapi\local\course\course_creator;
 use local_lehrgaengeapi\local\repository\coursemap_repository;
+use local_lehrgaengeapi\local\services\import_journal;
 use local_lehrgaengeapi\local\services\lehrgaenge_sync_service;
 use local_lehrgaengeapi\local\services\participant_course_assigner;
 use local_lehrgaengeapi\local\services\participants_sync_service;
@@ -503,5 +504,37 @@ final class lehrgaenge_sync_service_hlfs_master_test extends \advanced_testcase 
         $this->assertSame('LG-AB-1', $row['externalid']);
         $this->assertSame(1, $row['userscreated']);
         $this->assertSame(0, $row['enrolled']);
+    }
+
+    /**
+     * With a journal the sync records the courses it creates and passes the journal on,
+     * so the users it creates are recorded too.
+     *
+     * @covers \local_lehrgaengeapi\local\services\lehrgaenge_sync_service::set_journal
+     */
+    public function test_set_journal_records_created_course_and_users(): void {
+        global $DB;
+        $this->prepare_environment();
+        $this->create_master_course();
+        $this->create_hlfs_company();
+
+        $service = $this->build_service($this->fake_endpoint(
+            [$this->lehrgang('LG-J-1', 'JRN', 'Journal')],
+            ['LG-J-1' => [['id' => 'J-100'] + $this->participant('j-100', 'Jo', 'Urnal')]]
+        ));
+        $service->set_journal(new import_journal(12));
+        $service->sync(self::HLFS);
+
+        $rows = $DB->get_records('local_lehrgaengeapi_import_action', ['runid' => 12], 'id ASC');
+        $actions = array_column($rows, 'action');
+        $this->assertContains(import_journal::ACTION_COURSE_CREATED, $actions);
+        $this->assertContains(import_journal::ACTION_USER_CREATED, $actions);
+
+        $coursemap = $DB->get_field('local_lehrgaengeapi_coursemap', 'courseid', ['externalid' => 'LG-J-1'], MUST_EXIST);
+        foreach ($rows as $row) {
+            if ($row->action === import_journal::ACTION_COURSE_CREATED) {
+                $this->assertSame((int)$coursemap, (int)$row->courseid);
+            }
+        }
     }
 }

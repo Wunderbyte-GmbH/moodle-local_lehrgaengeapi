@@ -25,6 +25,7 @@
 namespace local_lehrgaengeapi\local\services;
 
 use local_lehrgaengeapi\local\repository\course_result_repository;
+use local_lehrgaengeapi\local\repository\import_run_repository;
 
 /**
  * Moves the per-Lehrgang results of a tenant summary into the course result table.
@@ -62,11 +63,17 @@ final class import_result_recorder {
     }
 
     /**
-     * Remove the results of older import runs.
+     * Remove the results of older import runs and the journal of every run but the latest,
+     * which is the only one that can still be undone.
      *
-     * @return int Number of deleted rows.
+     * @return int Number of deleted result rows.
      */
     public function purge_old_runs(): int {
-        return $this->results->purge_old_runs(self::KEEP_RUNS);
+        $deleted = $this->results->purge_old_runs(self::KEEP_RUNS);
+        $latest = (new import_run_repository())->latest_import_run();
+        if ($latest) {
+            import_journal::purge_all_except((int)$latest->id);
+        }
+        return $deleted;
     }
 }

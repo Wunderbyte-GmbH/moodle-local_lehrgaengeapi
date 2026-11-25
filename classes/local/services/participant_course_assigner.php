@@ -62,6 +62,9 @@ final class participant_course_assigner {
     /** @var object|null */
     private object|null $manualinstance;
 
+    /** @var import_journal Records the changes of an import run, inactive by default. */
+    private import_journal $journal;
+
     /**
      * Constructor.
      */
@@ -78,6 +81,17 @@ final class participant_course_assigner {
         $this->course = null;
         $this->manualinstance = null;
         $this->plugin = enrol_get_plugin('manual');
+        $this->journal = new import_journal(null);
+    }
+
+    /**
+     * Record every change in the journal of an import run.
+     *
+     * @param import_journal $journal
+     * @return void
+     */
+    public function set_journal(import_journal $journal): void {
+        $this->journal = $journal;
     }
 
     /**
@@ -230,6 +244,7 @@ final class participant_course_assigner {
                 $report['alreadyenrolled']++;
             } else if ($this->plugin && $this->manualinstance) {
                 $this->plugin->enrol_user($this->manualinstance, $userid, (int)$this->manualinstance->roleid);
+                $this->journal->enrolled($userid, $this->courseid);
                 $report['enrolled']++;
                 $isenrolled = true;
             } else {
@@ -248,6 +263,7 @@ final class participant_course_assigner {
                 ]);
 
                 if ($userenrolment) {
+                    $this->journal->unenrolling($userid, $this->courseid, $this->manualinstance);
                     $this->plugin->unenrol_user($this->manualinstance, $userid);
                     $report['unenrolled']++;
                 } else {
@@ -304,7 +320,11 @@ final class participant_course_assigner {
             'course' => $this->courseid,
         ], 'timecompleted', IGNORE_MISSING);
 
-        return !empty($record->timecompleted);
+        if (empty($record->timecompleted)) {
+            return false;
+        }
+        $this->journal->completed($userid, $this->courseid);
+        return true;
     }
 
     /**
@@ -327,7 +347,12 @@ final class participant_course_assigner {
         if ($groupid <= 0) {
             return false;
         }
-        return \groups_add_member($groupid, $userid);
+        $wasmember = \groups_is_member($groupid, $userid);
+        $added = \groups_add_member($groupid, $userid);
+        if ($added && !$wasmember) {
+            $this->journal->group_member_added($groupid, $userid, $this->courseid);
+        }
+        return $added;
     }
 
     /**
@@ -422,7 +447,10 @@ final class participant_course_assigner {
         $groupdata->descriptionformat = FORMAT_HTML;
 
         $newgroupid = \groups_create_group($groupdata);
-
-        return $newgroupid ? (int)$newgroupid : 0;
+        if (!$newgroupid) {
+            return 0;
+        }
+        $this->journal->group_created((int)$newgroupid, $this->courseid);
+        return (int)$newgroupid;
     }
 }

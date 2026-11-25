@@ -98,4 +98,28 @@ final class import_result_recorder_test extends \advanced_testcase {
 
         $this->assertSame(1, $DB->count_records('local_lehrgaengeapi_course_result'));
     }
+
+    /**
+     * Only the latest import run can be undone, so cleaning up after an import keeps only its journal.
+     *
+     * @covers \local_lehrgaengeapi\local\services\import_result_recorder::purge_old_runs
+     */
+    public function test_purge_old_runs_keeps_only_the_journal_of_the_latest_import_run(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+        $runs = new \local_lehrgaengeapi\local\repository\import_run_repository();
+        $ids = [];
+        for ($i = 1; $i <= 3; $i++) {
+            $run = $runs->start(null, null);
+            $DB->set_field('local_lehrgaengeapi_import_run', 'timestarted', 1000 + $i, ['id' => $run->id]);
+            (new import_journal((int)$run->id))->user_created($i);
+            $ids[] = (int)$run->id;
+        }
+
+        (new import_result_recorder())->purge_old_runs();
+
+        $this->assertSame(0, $DB->count_records('local_lehrgaengeapi_import_action', ['runid' => $ids[0]]));
+        $this->assertSame(0, $DB->count_records('local_lehrgaengeapi_import_action', ['runid' => $ids[1]]));
+        $this->assertSame(1, $DB->count_records('local_lehrgaengeapi_import_action', ['runid' => $ids[2]]));
+    }
 }

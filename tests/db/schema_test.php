@@ -179,4 +179,69 @@ final class schema_test extends \advanced_testcase {
         $this->assertSame(0, (int)$row->total);
         $this->assertNull($row->tenantabbr);
     }
+
+    /**
+     * The action journal exists with one row per action of an import run.
+     *
+     * @coversNothing
+     */
+    public function test_import_action_table_exists(): void {
+        global $DB;
+        $dbman = $DB->get_manager();
+        $table = new \xmldb_table('local_lehrgaengeapi_import_action');
+
+        $this->assertTrue($dbman->table_exists($table));
+        foreach (['id', 'runid', 'action', 'userid', 'courseid', 'groupid', 'data', 'timecreated'] as $field) {
+            $this->assertTrue($dbman->field_exists($table, $field), "Missing field {$field}");
+        }
+    }
+
+    /**
+     * A journal row needs only run, action and time; user, course, group and data are optional,
+     * and the data column holds large JSON (e.g. several group memberships of an unenrolment).
+     *
+     * @coversNothing
+     */
+    public function test_import_action_accepts_minimal_and_large_rows(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        $minimal = $DB->insert_record('local_lehrgaengeapi_import_action', (object)[
+            'runid' => 1,
+            'action' => 'coursecreated',
+            'timecreated' => time(),
+        ]);
+        $row = $DB->get_record('local_lehrgaengeapi_import_action', ['id' => $minimal], '*', MUST_EXIST);
+        $this->assertNull($row->userid);
+        $this->assertNull($row->courseid);
+        $this->assertNull($row->groupid);
+        $this->assertNull($row->data);
+
+        $data = json_encode(['groupids' => range(1, 10000)]);
+        $large = $DB->insert_record('local_lehrgaengeapi_import_action', (object)[
+            'runid' => 1,
+            'action' => 'unenrolled',
+            'userid' => 2,
+            'courseid' => 3,
+            'data' => $data,
+            'timecreated' => time(),
+        ]);
+        $this->assertSame($data, $DB->get_field('local_lehrgaengeapi_import_action', 'data', ['id' => $large]));
+    }
+
+    /**
+     * An import run remembers the undo run that reverted it; new runs are not undone.
+     *
+     * @covers \local_lehrgaengeapi\local\repository\import_run_repository::start
+     */
+    public function test_import_run_has_undonebyrunid_defaulting_to_null(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+        $dbman = $DB->get_manager();
+
+        $this->assertTrue($dbman->field_exists(new \xmldb_table('local_lehrgaengeapi_import_run'), 'undonebyrunid'));
+
+        $run = (new import_run_repository())->start(null, null);
+        $this->assertNull($DB->get_field('local_lehrgaengeapi_import_run', 'undonebyrunid', ['id' => $run->id]));
+    }
 }

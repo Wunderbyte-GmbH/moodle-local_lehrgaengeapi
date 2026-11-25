@@ -200,4 +200,42 @@ final class import_run_repository_test extends \advanced_testcase {
         $this->assertSame('link', $link->runtype);
         $this->assertSame('import', $import->runtype);
     }
+
+    /**
+     * The latest import run is the newest run of type import; linking and undo runs do not count.
+     *
+     * @covers \local_lehrgaengeapi\local\repository\import_run_repository::latest_import_run
+     */
+    public function test_latest_import_run_ignores_other_run_types(): void {
+        $this->resetAfterTest(true);
+        $repo = new import_run_repository();
+        $this->assertNull($repo->latest_import_run());
+
+        $repo->start(null, null);
+        $second = $repo->start(2024, 2);
+        $repo->start(null, 2, import_run_repository::RUNTYPE_LINK);
+        $repo->start(null, 2, import_run_repository::RUNTYPE_UNDO);
+
+        $this->assertSame((int)$second->id, (int)$repo->latest_import_run()->id);
+    }
+
+    /**
+     * Marking a run as undone stores the undo run and keeps the original status.
+     *
+     * @covers \local_lehrgaengeapi\local\repository\import_run_repository::mark_undone
+     */
+    public function test_mark_undone_keeps_status_and_points_to_undo_run(): void {
+        $this->resetAfterTest(true);
+        $repo = new import_run_repository();
+        $import = $repo->start(null, null);
+        $repo->mark_success((int)$import->id, []);
+        $undo = $repo->start(null, 2, import_run_repository::RUNTYPE_UNDO);
+
+        $repo->mark_undone((int)$import->id, (int)$undo->id);
+
+        $row = $repo->get((int)$import->id);
+        $this->assertSame((int)$undo->id, (int)$row->undonebyrunid);
+        $this->assertSame(import_run_repository::STATUS_SUCCESS, $row->status);
+        $this->assertSame('undo', import_run_repository::RUNTYPE_UNDO);
+    }
 }

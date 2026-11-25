@@ -25,6 +25,8 @@
 use local_lehrgaengeapi\local\repository\course_result_repository;
 use local_lehrgaengeapi\local\repository\import_run_repository;
 use local_lehrgaengeapi\local\services\ausbildungen_linker;
+use local_lehrgaengeapi\local\services\import_journal;
+use local_lehrgaengeapi\local\services\import_undo_service;
 use local_lehrgaengeapi\table\link_result_table;
 
 require(__DIR__ . '/../../../config.php');
@@ -86,6 +88,30 @@ if ($id) {
         local_lehrgaengeapi_render_link_run($run);
         echo $OUTPUT->footer();
         exit;
+    }
+    if ($run->runtype === import_run_repository::RUNTYPE_UNDO) {
+        local_lehrgaengeapi_render_undo_run($run);
+        echo $OUTPUT->footer();
+        exit;
+    }
+
+    // An undone run says so; only the latest undoable import run offers the undo.
+    if (!empty($run->undonebyrunid)) {
+        echo $OUTPUT->notification(
+            html_writer::link(
+                new moodle_url('/local/lehrgaengeapi/admin/import_runs.php', ['id' => $run->undonebyrunid]),
+                get_string('undoneby', 'local_lehrgaengeapi', (int)$run->undonebyrunid)
+            ),
+            \core\output\notification::NOTIFY_INFO,
+            false
+        );
+    } else if ((new import_undo_service())->can_undo((int)$run->id)) {
+        echo $OUTPUT->single_button(
+            new moodle_url('/local/lehrgaengeapi/admin/undo_import.php', ['runid' => $run->id]),
+            get_string('undobutton', 'local_lehrgaengeapi'),
+            'get',
+            ['type' => single_button::BUTTON_DANGER, 'class' => 'mb-3']
+        );
     }
 
     $decoded = import_run_repository::decode_summary($run);
@@ -413,6 +439,15 @@ function local_lehrgaengeapi_summarise_run(stdClass $run): string {
         ]);
     }
 
+    if ($run->runtype === import_run_repository::RUNTYPE_UNDO && $run->status === import_run_repository::STATUS_SUCCESS) {
+        return get_string('undosummarytotals', 'local_lehrgaengeapi', (object)[
+            'run' => (int)($decoded['importrunid'] ?? 0),
+            'reverted' => array_sum($decoded['reverted'] ?? []),
+            'skipped' => array_sum($decoded['skipped'] ?? []),
+            'errors' => count($decoded['errors'] ?? []),
+        ]);
+    }
+
     if (in_array($run->status, [import_run_repository::STATUS_SUCCESS, import_run_repository::STATUS_RUNNING], true)) {
         $totals = ['created' => 0, 'skipped' => 0, 'failed' => 0, 'total' => 0];
         foreach ($decoded as $tenantresult) {
@@ -449,7 +484,11 @@ function local_lehrgaengeapi_is_link_run(stdClass $run): bool {
  * @return string
  */
 function local_lehrgaengeapi_runtype_name(stdClass $run): string {
-    return get_string(local_lehrgaengeapi_is_link_run($run) ? 'runtypelink' : 'runtypeimport', 'local_lehrgaengeapi');
+    $names = [
+        import_run_repository::RUNTYPE_LINK => 'runtypelink',
+        import_run_repository::RUNTYPE_UNDO => 'runtypeundo',
+    ];
+    return get_string($names[$run->runtype ?? ''] ?? 'runtypeimport', 'local_lehrgaengeapi');
 }
 
 /**
@@ -502,4 +541,75 @@ function local_lehrgaengeapi_render_link_run(stdClass $run): void {
     }
 
     echo html_writer::link($resultsurl, get_string('viewlinkresults', 'local_lehrgaengeapi'), ['class' => 'btn btn-primary']);
+}
+
+/**
+ * Detail view of an undo run: the reverted import run, counts per change and what failed.
+ *
+ * @param stdClass $run Run row.
+ * @return void
+ */
+function local_lehrgaengeapi_render_undo_run(stdClass $run): void {
+    global $OUTPUT;
+
+    $decoded = import_run_repository::decode_summary($run);
+
+    if ($run->status === import_run_repository::STATUS_ERROR) {
+        echo $OUTPUT->notification(s($decoded['error'] ?? ''), 'error');
+        return;
+    }
+    if ($run->status === import_run_repository::STATUS_SKIPPED) {
+        echo $OUTPUT->notification(s($decoded['reason'] ?? ''), 'warning');
+        return;
+    }
+
+    $importrunid = (int)($decoded['importrunid'] ?? 0);
+    echo $OUTPUT->heading(html_writer::link(
+        new moodle_url('/local/lehrgaengeapi/admin/import_runs.php', ['id' => $importrunid]),
+        get_string('undoofrun', 'local_lehrgaengeapi', $importrunid)
+    ), 4);
+
+    $counts = new html_table();
+    $counts->attributes['class'] = 'generaltable w-auto';
+    $counts->head = [
+        get_string('colaction', 'local_lehrgaengeapi'),
+        get_string('colreverted', 'local_lehrgaengeapi'),
+        get_string('colskippedgone', 'local_lehrgaengeapi'),
+    ];
+    $reverted = $decoded['reverted'] ?? [];
+    $skipped = $decoded['skipped'] ?? [];
+    foreach (array_keys($reverted + $skipped) as $action) {
+        if (empty($reverted[$action]) && empty($skipped[$action])) {
+            continue;
+        }
+        $counts->data[] = [
+            import_journal::action_label((string)$action),
+            (int)($reverted[$action] ?? 0),
+            (int)($skipped[$action] ?? 0),
+        ];
+    }
+    echo html_writer::table($counts);
+
+    $errors = $decoded['errors'] ?? [];
+    if ($errors) {
+        $items = [];
+        foreach ($errors as $error) {
+            $parts = [import_journal::action_label((string)($error['action'] ?? ''))];
+            if (!empty($error['userid'])) {
+                $parts[] = html_writer::link(
+                    new moodle_url('/user/profile.php', ['id' => $error['userid']]),
+                    get_string('coluserid', 'local_lehrgaengeapi') . ' ' . (int)$error['userid']
+                );
+            }
+            if (!empty($error['courseid'])) {
+                $parts[] = html_writer::link(
+                    new moodle_url('/course/view.php', ['id' => $error['courseid']]),
+                    get_string('colcourse', 'local_lehrgaengeapi') . ' ' . (int)$error['courseid']
+                );
+            }
+            $items[] = html_writer::tag('li', implode(' – ', $parts) . ': ' . s((string)($error['error'] ?? '')));
+        }
+        echo $OUTPUT->notification(get_string('undoerrors', 'local_lehrgaengeapi'), 'warning');
+        echo html_writer::tag('ul', implode('', $items));
+    }
 }

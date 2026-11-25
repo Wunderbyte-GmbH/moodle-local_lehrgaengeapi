@@ -170,4 +170,44 @@ final class participants_sync_service_test extends \advanced_testcase {
         $this->assertSame(1, $report['users']['total']);
         $this->assertSame([], $report['assignments']);
     }
+
+    /**
+     * The journal set on the service reaches user creation and course assignment.
+     *
+     * @covers \local_lehrgaengeapi\local\services\participants_sync_service::set_journal
+     */
+    public function test_set_journal_reaches_users_and_assigner(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+        set_config('requestdelayms', 0, 'local_lehrgaengeapi');
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $participant = [
+            'id' => 'JS-1',
+            'initialId' => 'js-1',
+            'vorname' => 'Journal',
+            'nachname' => 'Sync',
+            'status' => 'S050_TEILGENOMMEN_KREIS',
+        ];
+        $tenant = ['name' => 'Landkreis Fulda', 'abbr' => 'FD', 'apikey' => 'x'];
+
+        $service = new participants_sync_service(
+            $this->endpoint([$participant]),
+            new users_creator(),
+            new participant_course_assigner()
+        );
+        $service->set_journal(new import_journal(4));
+        $service->sync_for_course('L-J', (int)$course->id, [], $tenant);
+
+        $actions = $DB->get_fieldset_select(
+            'local_lehrgaengeapi_import_action',
+            'action',
+            'runid = :runid ORDER BY id',
+            ['runid' => 4]
+        );
+        $this->assertSame([
+            import_journal::ACTION_USER_CREATED,
+            import_journal::ACTION_ENROLLED,
+            import_journal::ACTION_COMPLETED,
+        ], array_values($actions));
+    }
 }

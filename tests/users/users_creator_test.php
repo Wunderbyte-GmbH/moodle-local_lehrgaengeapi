@@ -27,6 +27,7 @@ namespace local_lehrgaengeapi\users;
 use local_lehrgaengeapi\local\repository\usermap_repository;
 use local_lehrgaengeapi\local\repository\usertenant_repository;
 use local_lehrgaengeapi\local\users\ausbildungen_profile_field;
+use local_lehrgaengeapi\local\services\import_journal;
 use local_lehrgaengeapi\local\users\users_creator;
 
 /**
@@ -364,5 +365,30 @@ final class users_creator_test extends \advanced_testcase {
 
         $this->assertSame(1, $summary['created']);
         $this->assertSame(0, $DB->count_records('local_lehrgaengeapi_usertenant'));
+    }
+
+    /**
+     * With a journal only users created by this run are recorded, never matched existing ones.
+     *
+     * @covers \local_lehrgaengeapi\local\users\users_creator::set_journal
+     */
+    public function test_journal_records_only_new_users(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+        $this->getDataGenerator()->create_user(['idnumber' => 'J-OLD']);
+
+        $creator = new users_creator();
+        $creator->set_journal(new import_journal(3));
+        $summary = $creator->create([
+            ['id' => 'J-OLD', 'initialId' => 'j-old', 'vorname' => 'Alt', 'nachname' => 'User'],
+            ['id' => 'J-NEW', 'initialId' => 'j-new', 'vorname' => 'Neu', 'nachname' => 'User'],
+        ]);
+
+        $this->assertSame(1, $summary['created']);
+        $newid = (int)$DB->get_field('user', 'id', ['idnumber' => 'J-NEW', 'deleted' => 0], MUST_EXIST);
+        $rows = array_values($DB->get_records('local_lehrgaengeapi_import_action', ['runid' => 3]));
+        $this->assertCount(1, $rows);
+        $this->assertSame(import_journal::ACTION_USER_CREATED, $rows[0]->action);
+        $this->assertSame($newid, (int)$rows[0]->userid);
     }
 }

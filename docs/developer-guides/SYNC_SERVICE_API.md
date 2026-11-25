@@ -85,12 +85,12 @@ Two guards deserve attention when you change this:
 | Method | Purpose |
 |--------|---------|
 | `set_course_identifications()` | Returns `['tenant' => company code, 'coursename' => mapped type, 'year' => two digits]` |
-| `resolve_coursename_identifier()` | Applies the `$coursematching` table (and contains the unreachable F-III branch) |
-| `resolve_alt_shortname_for_past_course()` | `<code>-<type>-<current yy>_alt` when the Lehrgang year is in the past |
+| `resolve_coursename_identifier()` | Delegates to `course_type_resolver::resolve()` (which contains the unreachable F-III branch) |
+| `resolve_alt_shortname_for_past_course()` | `<code>-<type>_alt` (via `alt_course_finder::alt_shortname()`) when the Lehrgang year is in the past; the lookup itself is `alt_course_finder::find()` |
 | `build_assignment_course_payload()` | Adds `_skipgroupassignment` to the payload for `_alt` courses |
 | `get_main_company()` | Looks up the `Hessische Landesfeuerwehrschule` / `HLFS` company |
 
-`$coursematching` maps API `kurzbezeichnung` values to shortname segments; unmapped values pass through unchanged.
+`course_type_resolver` maps API `kurzbezeichnung` values to shortname segments; unmapped values pass through unchanged.
 See [Course creation](../user/course_creation/README.md#8-course-type-mapping).
 
 The `_skipgroupassignment` flag is an in-memory marker on the course payload array, not a database field. It is the

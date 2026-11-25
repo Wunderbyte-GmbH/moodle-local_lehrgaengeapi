@@ -26,6 +26,7 @@ namespace local_lehrgaengeapi\local\users;
 
 use local_lehrgaengeapi\local\repository\usermap_repository;
 use local_lehrgaengeapi\local\repository\usertenant_repository;
+use local_lehrgaengeapi\local\services\import_journal;
 use stdClass;
 
 /**
@@ -45,6 +46,9 @@ final class users_creator {
     /** @var usertenant_repository */
     private usertenant_repository $usertenants;
 
+    /** @var import_journal Records the users an import run creates, inactive by default. */
+    private import_journal $journal;
+
     /**
      * Constructor.
      * @return void
@@ -53,6 +57,17 @@ final class users_creator {
         $this->usermap = new usermap_repository();
         $this->ausbildungen = new ausbildungen_writer();
         $this->usertenants = new usertenant_repository();
+        $this->journal = new import_journal(null);
+    }
+
+    /**
+     * Record every created user in the journal of an import run.
+     *
+     * @param import_journal $journal
+     * @return void
+     */
+    public function set_journal(import_journal $journal): void {
+        $this->journal = $journal;
     }
 
     /**
@@ -147,6 +162,7 @@ final class users_creator {
 
             try {
                 $userid = user_create_user($newuser, false, false);
+                $this->journal->user_created((int)$userid);
                 // Persist mapping.
                 $this->usermap->set_userid($id, (int)$userid);
                 $ausbildungenupdated += $this->after_user_resolved((int)$userid, $p, $tenantabbr);

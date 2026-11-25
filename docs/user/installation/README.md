@@ -126,7 +126,7 @@ Both admin pages are registered as `admin_externalpage` entries under *Local plu
 
 `ausbildungen` (Textarea, category *Lehrgaenge*, locked, not visible) — holds the trainings of a participant as JSON,
 see [Participants](../participants/README.md#3-ausbildungen-in-the-user-profile). It is created on installation and
-on upgrade.
+on upgrade, and again by the next sync if it is ever missing.
 
 ### Message provider
 

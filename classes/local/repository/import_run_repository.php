@@ -54,6 +54,9 @@ final class import_run_repository {
     /** @var string Run of the Ausbildungen linking. */
     public const RUNTYPE_LINK = 'link';
 
+    /** @var string Run that reverted an import run. */
+    public const RUNTYPE_UNDO = 'undo';
+
     /**
      * Start a new run and persist it as "running".
      *
@@ -110,6 +113,19 @@ final class import_run_repository {
      */
     public function mark_skipped(int $runid, string $reason): void {
         $this->finish($runid, self::STATUS_SKIPPED, ['reason' => $reason]);
+    }
+
+    /**
+     * Mark an import run as undone. Its status stays as it was; the undo run is remembered,
+     * which also blocks a second undo.
+     *
+     * @param int $runid Import run that was reverted.
+     * @param int $undorunid Undo run that reverted it.
+     * @return void
+     */
+    public function mark_undone(int $runid, int $undorunid): void {
+        global $DB;
+        $DB->set_field(self::TABLE, 'undonebyrunid', $undorunid, ['id' => $runid]);
     }
 
     /**
@@ -170,6 +186,17 @@ final class import_run_repository {
     public function get_recent(int $limit = 50): array {
         global $DB;
         return $DB->get_records(self::TABLE, null, 'timestarted DESC', '*', 0, $limit);
+    }
+
+    /**
+     * The newest import run; linking and undo runs do not count.
+     *
+     * @return stdClass|null
+     */
+    public function latest_import_run(): ?stdClass {
+        global $DB;
+        $runs = $DB->get_records(self::TABLE, ['runtype' => self::RUNTYPE_IMPORT], 'timestarted DESC, id DESC', '*', 0, 1);
+        return $runs ? reset($runs) : null;
     }
 
     /**

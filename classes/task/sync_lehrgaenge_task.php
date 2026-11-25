@@ -28,6 +28,7 @@ namespace local_lehrgaengeapi\task;
 use local_lehrgaengeapi\factory;
 use local_lehrgaengeapi\local\tenants\tenants;
 use local_lehrgaengeapi\local\repository\import_run_repository;
+use local_lehrgaengeapi\local\services\import_journal;
 use local_lehrgaengeapi\local\services\import_result_recorder;
 use local_lehrgaengeapi\api\exceptions\api_rate_limited_exception;
 use local_lehrgaengeapi\api\exceptions\api_unauthorized_exception;
@@ -80,6 +81,7 @@ final class sync_lehrgaenge_task extends \core\task\scheduled_task {
             foreach ($allapiendpoints as $apiendpoint) {
                 try {
                     $service = factory::lehrgaenge_sync_service($apiendpoint['apikey']);
+                    $service->set_journal(new import_journal((int)$run->id));
                     $summary[$apiendpoint['abbr']] = $recorder->record((int)$run->id, $service->sync($apiendpoint));
                 } catch (api_rate_limited_exception | api_unauthorized_exception $e) {
                     // Not tenant-specific: retrying the remaining tenants would just hammer

@@ -96,11 +96,12 @@ custom profile field **Ausbildungen** (shortname `ausbildungen`, category *Lehrg
 | **Unchanged list** | Nothing is written. A user who appears in many Lehrgaenge costs a lookup, not a write. |
 | **Changed list** | The stored value is replaced, so new trainings arrive with the next sync. |
 | **Empty or missing list** | Still saved, as an empty value. A previously stored list is **cleared**. |
-| **Field missing** | Nothing is saved and the import carries on. The cron log says `profile field "ausbildungen" not found`. |
+| **Field missing** | The first write creates it again and saves the value. The cron log says `profile field "ausbildungen" was missing - created it.` If creating fails, nothing is saved and the import carries on. |
 
 The field is created when the plugin is installed or upgraded. It is **locked** and **not visible** to users; only
-the import writes to it. If an admin deletes the field, create a *Textarea* profile field with the shortname
-`ausbildungen` again and the next sync fills it.
+the import writes to it. If the field is missing — for example because the plugin version was raised before the
+upgrade step existed, or an admin deleted it — the next sync creates it again. To switch the feature off, deleting
+the field is therefore **not** enough.
 
 > An empty `ausbildungen` list from the API overwrites existing data. If the API ever returns incomplete lists for
 > a participant, the profile field follows it.

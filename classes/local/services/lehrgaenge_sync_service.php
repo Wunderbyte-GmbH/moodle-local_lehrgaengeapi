@@ -58,6 +58,9 @@ final class lehrgaenge_sync_service {
     /** @var tenant_creator */
     private tenant_creator $tenantcreator;
 
+    /** @var import_journal Records the changes of an import run, inactive by default. */
+    private import_journal $journal;
+
     /**
      * Constructor.
      *
@@ -79,6 +82,18 @@ final class lehrgaenge_sync_service {
         $this->coursecreator = $coursecreator;
         $this->participantssync = $participantssync;
         $this->tenantcreator = $tenantcreator;
+        $this->journal = new import_journal(null);
+    }
+
+    /**
+     * Record the changes of an import run: the courses created here, everything else further down.
+     *
+     * @param import_journal $journal
+     * @return void
+     */
+    public function set_journal(import_journal $journal): void {
+        $this->journal = $journal;
+        $this->participantssync->set_journal($journal);
     }
 
     /**
@@ -228,6 +243,7 @@ final class lehrgaenge_sync_service {
                 $skipped++;
                 continue;
             }
+            $this->journal->course_created((int)$course->id);
             $currentcompany->add_course($course);
             $report = [];
             try {

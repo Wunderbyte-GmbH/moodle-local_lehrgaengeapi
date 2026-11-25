@@ -28,6 +28,7 @@ use local_lehrgaengeapi\factory;
 use local_lehrgaengeapi\local\tenants\tenants;
 use local_lehrgaengeapi\local\repository\import_run_repository;
 use local_lehrgaengeapi\api\exceptions\api_exception;
+use local_lehrgaengeapi\local\services\import_journal;
 use local_lehrgaengeapi\local\services\import_result_recorder;
 
 /**
@@ -83,6 +84,7 @@ final class manual_import_lehrgaenge_task extends \core\task\adhoc_task {
             foreach ($allapiendpoints as $apiendpoint) {
                 try {
                     $service = factory::lehrgaenge_sync_service($apiendpoint['apikey']);
+                    $service->set_journal(new import_journal((int)$run->id));
                     $summary[$apiendpoint['abbr']] =
                         $recorder->record((int)$run->id, $service->sync($apiendpoint, $searchcriteria));
                 } catch (\Throwable $e) {

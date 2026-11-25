@@ -62,6 +62,17 @@ final class participants_sync_service {
     }
 
     /**
+     * Record the changes of an import run: passes the journal on to user creation and course assignment.
+     *
+     * @param import_journal $journal
+     * @return void
+     */
+    public function set_journal(import_journal $journal): void {
+        $this->usercreator->set_journal($journal);
+        $this->assigner->set_journal($journal);
+    }
+
+    /**
      * Sync participants for a single Lehrgang into a Moodle course.
      *
      * For now this only ensures users exist. Enrolment/status actions follow in next steps.
