@@ -92,6 +92,11 @@ final class users_creator {
                 continue;
             }
 
+            if (placeholder_name_filter::is_placeholder($p)) {
+                $skipped++;
+                continue;
+            }
+
             $id = trim((string)($p['id'] ?? ''));
             $initialid = trim((string)($p['initialId'] ?? ''));
 

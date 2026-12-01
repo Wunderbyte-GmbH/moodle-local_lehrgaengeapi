@@ -142,6 +142,14 @@ if ($hassiteconfig) {
             PARAM_TEXT
         ));
 
+        $settings->add(new admin_setting_configtextarea(
+            $componentname . '/skipnamepatterns',
+            get_string('skipnamepatterns', $componentname),
+            get_string('skipnamepatternsdesc', $componentname),
+            \local_lehrgaengeapi\local\users\placeholder_name_filter::DEFAULT_PATTERNS,
+            PARAM_RAW
+        ));
+
         $settings->add(new admin_setting_heading(
             $componentname . '/mandanten_heading',
             get_string('tenantheading', $componentname),

@@ -391,4 +391,33 @@ final class users_creator_test extends \advanced_testcase {
         $this->assertSame(import_journal::ACTION_USER_CREATED, $rows[0]->action);
         $this->assertSame($newid, (int)$rows[0]->userid);
     }
+
+    /**
+     * Placeholder participants (e.g. "1xNN") get no account, no mapping and no journal row;
+     * they count as skipped, real participants of the same list are still created.
+     *
+     * @covers \local_lehrgaengeapi\local\users\users_creator::create
+     */
+    public function test_placeholder_participants_are_skipped(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+        unset_config('skipnamepatterns', 'local_lehrgaengeapi');
+
+        $creator = new users_creator();
+        $creator->set_journal(new import_journal(31));
+        $summary = $creator->create([
+            ['id' => 'PH-1', 'initialId' => 'ph-1', 'vorname' => '1xNN', 'nachname' => '1xNN'],
+            ['id' => 'PH-2', 'initialId' => 'ph-2', 'vorname' => '?', 'nachname' => '!'],
+            ['id' => 'PH-3', 'initialId' => 'ph-3', 'vorname' => 'Anna', 'nachname' => 'Muster'],
+        ], 'FD');
+
+        $this->assertSame(1, $summary['created']);
+        $this->assertSame(2, $summary['skipped']);
+        $this->assertSame(3, $summary['total']);
+        $this->assertFalse($DB->record_exists('user', ['idnumber' => 'PH-1']));
+        $this->assertFalse($DB->record_exists('user', ['idnumber' => 'PH-2']));
+        $this->assertTrue($DB->record_exists('user', ['idnumber' => 'PH-3', 'deleted' => 0]));
+        $this->assertNull((new usermap_repository())->get_by_externalid('PH-1'));
+        $this->assertSame(1, $DB->count_records('local_lehrgaengeapi_import_action', ['runid' => 31]));
+    }
 }

@@ -160,4 +160,46 @@ final class copy_course_content_task_test extends \advanced_testcase {
         ob_end_clean();
         $this->assertTrue(true);
     }
+
+    /**
+     * The template's groups are not copied: groups of a new course come only from its own
+     * participants, so their numbering starts at G01 without gaps.
+     *
+     * @covers \local_lehrgaengeapi\task\copy_course_content_task::execute
+     */
+    public function test_execute_does_not_copy_groups_of_the_template(): void {
+        global $DB, $CFG;
+
+        if (!file_exists($CFG->dirroot . '/backup/util/includes/backup_includes.php')) {
+            $this->markTestSkipped('Backup utilities not available');
+        }
+
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+
+        $category = $this->getDataGenerator()->create_category();
+        $template = $this->getDataGenerator()->create_course(['category' => $category->id, 'shortname' => 'TMPL-G']);
+        $this->getDataGenerator()->create_module('forum', ['course' => $template->id, 'name' => 'Template Forum']);
+        foreach (['G01 (01.02.2025)', 'G27 (01.10.2025)'] as $name) {
+            $this->getDataGenerator()->create_group(['courseid' => $template->id, 'name' => $name]);
+        }
+        $this->getDataGenerator()->create_grouping(['courseid' => $template->id, 'name' => 'Template grouping']);
+
+        $newcourse = $this->getDataGenerator()->create_course(['category' => $category->id, 'shortname' => 'NEW-G']);
+        $own = $this->getDataGenerator()->create_group(['courseid' => $newcourse->id, 'name' => 'G01 (01.02.2026)']);
+
+        $task = new copy_course_content_task();
+        $task->set_custom_data([
+            'templatecourseid' => (int)$template->id,
+            'newcourseid'      => (int)$newcourse->id,
+            'adminid'          => (int)get_admin()->id,
+        ]);
+        ob_start();
+        $task->execute();
+        ob_end_clean();
+
+        $this->assertSame([(int)$own->id], array_map('intval', array_keys($DB->get_records('groups', ['courseid' => $newcourse->id]))));
+        $this->assertSame(0, $DB->count_records('groupings', ['courseid' => $newcourse->id]));
+        $this->assertTrue($DB->record_exists('forum', ['course' => $newcourse->id, 'name' => 'Template Forum']));
+    }
 }

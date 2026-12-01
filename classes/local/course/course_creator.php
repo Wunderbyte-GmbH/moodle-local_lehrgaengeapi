@@ -83,7 +83,7 @@ final class course_creator {
 
         $baseshortname = implode('-', $identifications);
         $shortname = $this->resolve_target_shortname($identifications, $baseshortname);
-        $data->category  = $tenant->get('category');
+        $data->category  = course_category_resolver::resolve((int)$tenant->get('category'), $templatecourse);
         $data->fullname  = $identifications['coursename'];
         if (str_ends_with($shortname, '_alt')) {
             $data->fullname .= ' ' . get_string('completion', 'local_lehrgaengeapi');

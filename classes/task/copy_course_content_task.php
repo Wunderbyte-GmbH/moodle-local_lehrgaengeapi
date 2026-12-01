@@ -64,6 +64,9 @@ class copy_course_content_task extends \core\task\adhoc_task {
             \backup::MODE_IMPORT,
             $adminid
         );
+        // Groups come from the participants of the new course only; copied template groups
+        // would let the group counter continue after the template's highest number.
+        $bc->get_plan()->get_setting('groups')->set_value(false);
         $bc->execute_plan();
         $backupid = $bc->get_backupid();
         $bc->destroy();
